@@ -73,7 +73,7 @@ jobs:
 
       # 使用debug模式构建APK，避免R8和Play Core库依赖问题
       - name: Build APK (Debug Mode)
-        run: flutter build apk --debug
+        run: flutter build apk --release --split-per-abi --no-shrink
 
       - name: Rename APK with prefix
         run: |
