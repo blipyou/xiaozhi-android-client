@@ -4,7 +4,7 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:  # 允许手动触发
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -32,66 +32,39 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
-        
-      - name: Fix PCM Player Plugin Info (使用正确的包名)
+
+      - name: Fix PCM Player Plugin Info
         run: |
-          echo "Checking PCM Player Plugin:"
           PCM_GRADLE_FILE="/home/runner/.pub-cache/hosted/pub.dev/flutter_pcm_player-0.0.1/android/build.gradle"
           PCM_MANIFEST_FILE="/home/runner/.pub-cache/hosted/pub.dev/flutter_pcm_player-0.0.1/android/src/main/AndroidManifest.xml"
-          
           if [ -f "$PCM_GRADLE_FILE" ]; then
-            echo "Found build.gradle:"
-            cat "$PCM_GRADLE_FILE"
-            
-            # 检查是否已有namespace，没有则添加，使用正确的包名
             if ! grep -q "namespace" "$PCM_GRADLE_FILE"; then
-              echo "Adding namespace to build.gradle"
-              sed -i '/android {/a \\    namespace "com.lhht.flutter_pcm_player"' "$PCM_GRADLE_FILE"
-              echo "Modified build.gradle:"
-              cat "$PCM_GRADLE_FILE"
+              sed -i '/android {/a \    namespace "com.lhht.flutter_pcm_player"' "$PCM_GRADLE_FILE"
             else
-              echo "Namespace already exists in build.gradle, updating it"
-              # 替换为正确的包名
               sed -i 's/namespace "com.example.flutter_pcm_player"/namespace "com.lhht.flutter_pcm_player"/' "$PCM_GRADLE_FILE"
-              echo "Modified build.gradle:"
-              cat "$PCM_GRADLE_FILE"
             fi
-          else
-            echo "Cannot find build.gradle at $PCM_GRADLE_FILE"
           fi
-          
           if [ -f "$PCM_MANIFEST_FILE" ]; then
-            echo "Found AndroidManifest.xml:"
-            cat "$PCM_MANIFEST_FILE"
-            # 修改AndroidManifest.xml中的包名
             sed -i 's/package="com.example.flutter_pcm_player"/package="com.lhht.flutter_pcm_player"/' "$PCM_MANIFEST_FILE"
-            echo "Modified AndroidManifest.xml:"
-            cat "$PCM_MANIFEST_FILE"
-          else
-            echo "Cannot find AndroidManifest.xml"
           fi
-          
-          # 备用方法：在gradle.properties中添加命名空间
           GRADLE_PROPS="/home/runner/.pub-cache/hosted/pub.dev/flutter_pcm_player-0.0.1/android/gradle.properties"
           echo 'android.namespace=com.lhht.flutter_pcm_player' >> "$GRADLE_PROPS"
-          echo "Added namespace to gradle.properties:"
-          cat "$GRADLE_PROPS"
 
-      # 使用debug模式构建APK，避免R8和Play Core库依赖问题
-      - name: Build APK (Debug Mode)
-        run: flutter build apk --release --split-per-abi --no-shrink
+      - name: Build APK (Release Mode)
+        run: flutter build apk --release --split-per-abi
 
       - name: Rename APK with prefix
         run: |
           cd build/app/outputs/flutter-apk/
-          mv app-arm64-v8a-release.apk lhht-app-debug.apk
+          mv app-arm64-v8a-release.apk lhht-app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: android-release
           path: build/app/outputs/flutter-apk/lhht-app-release.apk
-          
+          if-no-files-found: error
+
   build-ios:
     name: Build iOS
     runs-on: macos-latest
@@ -114,7 +87,6 @@ jobs:
           cd ios
           pod install || pod install --repo-update
 
-      # 使用最简单的方式构建iOS
       - name: Build iOS
         run: flutter build ios --release --no-codesign
 
@@ -130,13 +102,12 @@ jobs:
         with:
           name: ios-release
           path: build/ios/iphoneos/lhht-ai-assistant.ipa
+          if-no-files-found: error
 
   create-release:
     name: Create GitHub Release
     needs: [build-android, build-ios]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Download Android Artifact
         uses: actions/download-artifact@v4
@@ -150,15 +121,22 @@ jobs:
           name: ios-release
           path: ios-release
 
+      - name: Set tag name
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "TAG_NAME=${{ github.ref_name }}" >> $GITHUB_ENV
+          else
+            echo "TAG_NAME=v1.0.${{ github.run_number }}" >> $GITHUB_ENV
+          fi
+
       - name: Create Release
-        id: create_release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          token: ${{ github.token }}
-          tag_name: v1.0.${{ github.run_number }}
-          name: v1.0.${{ github.run_number }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ env.TAG_NAME }}
+          name: Release ${{ env.TAG_NAME }}
           draft: false
           prerelease: false
           files: |
             android-release/lhht-app-release.apk
-            ios-release/lhht-ai-assistant.ipa 
+            ios-release/lhht-ai-assistant.ipa
