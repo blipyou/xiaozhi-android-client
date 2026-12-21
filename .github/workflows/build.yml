@@ -135,12 +135,14 @@ jobs:
     name: Create GitHub Release
     needs: [build-android, build-ios]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download Android Artifact
         uses: actions/download-artifact@v4
         with:
-          name: android-debug
-          path: android-debug
+          name: android-release
+          path: android-release
 
       - name: Download iOS Artifact
         uses: actions/download-artifact@v4
@@ -148,19 +150,15 @@ jobs:
           name: ios-release
           path: ios-release
 
-      - name: Get tag name
-        id: tag_name
-        run: echo "TAG_NAME=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-
       - name: Create Release
         id: create_release
         uses: softprops/action-gh-release@v1
         with:
           token: ${{ github.token }}
-          tag_name: ${{ env.TAG_NAME }}
-          name: Release ${{ env.TAG_NAME }}
+          tag_name: v1.0.${{ github.run_number }}
+          name: v1.0.${{ github.run_number }}
           draft: false
           prerelease: false
           files: |
-            android-debug/lhht-app-debug.apk
+            android-release/lhht-app-release.apk
             ios-release/lhht-ai-assistant.ipa 
