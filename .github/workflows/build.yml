@@ -89,8 +89,8 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: android-debug
-          path: build/app/outputs/flutter-apk/lhht-app-debug.apk
+          name: android-release
+          path: build/app/outputs/flutter-apk/lhht-app-release.apk
           
   build-ios:
     name: Build iOS
